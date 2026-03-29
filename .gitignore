@@ -1,0 +1,33 @@
+# Environment & secrets
+.env
+
+# Database (local data, not shared)
+backend/data/
+
+# Generated sounds (auto-created at startup)
+backend/sounds/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+*.spec
+
+# PyInstaller output
+dist/
+build/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini

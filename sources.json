@@ -1,0 +1,45 @@
+{
+  "rss": [
+    {"name": "CNBC", "url": "https://www.cnbc.com/id/100003114/device/rss/rss.html", "tier": "fast"},
+    {"name": "Reuters", "url": "https://feeds.reuters.com/reuters/topNews", "homepage": "https://www.reuters.com", "tier": "fast"},
+    {"name": "MarketWatch", "url": "https://feeds.marketwatch.com/marketwatch/topstories/", "homepage": "https://www.marketwatch.com", "tier": "fast"},
+    {"name": "AP News", "url": "https://apnews.com/apf-business", "homepage": "https://apnews.com/hub/business", "tier": "fast"},
+    {"name": "Investing.com", "url": "https://www.investing.com/rss/news_25.rss", "homepage": "https://www.investing.com/news/latest-news", "tier": "fast"},
+    {"name": "Fed Reserve", "url": "https://www.federalreserve.gov/feeds/press_all.xml", "homepage": "https://www.federalreserve.gov/newsevents/pressreleases.htm", "tier": "slow"},
+    {"name": "SeekingAlpha", "url": "https://seekingalpha.com/market_currents.xml", "homepage": "https://seekingalpha.com/market-news", "tier": "slow"},
+    {"name": "Yahoo Finance", "url": "https://finance.yahoo.com/news/rssindex", "homepage": "https://finance.yahoo.com/topic/latest-news/", "tier": "slow"}
+  ],
+  "nitter_accounts": [
+    "DeItaone",
+    "FirstSquawk",
+    "zerohedge",
+    "unusual_whales",
+    "WatcherGuru"
+  ],
+  "nitter_instances": [
+    "https://nitter.net",
+    "https://lightbrd.com",
+    "https://nitter.poast.org",
+    "https://nitter.1d4.us"
+  ],
+  "truth_social_accounts": [
+    "realDonaldTrump",
+    "WhiteHouse45"
+  ],
+  "reddit_subreddits": [
+    "wallstreetbets",
+    "stocks",
+    "investing",
+    "economics",
+    "news"
+  ],
+  "intervals": {
+    "rss_fast": 15,
+    "rss_slow": 60,
+    "reddit": 30,
+    "finnhub": 20,
+    "nitter": 45,
+    "forex_factory": 300,
+    "truth_social": 30
+  }
+}

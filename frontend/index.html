@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NQ News Feed</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ── HEADER ──────────────────────────────────────── -->
+  <div id="header">
+    <h1>NQ NEWS FEED</h1>
+    <div id="connection-status">
+      <div id="status-dot"></div>
+      <span id="status-text">CONNECTING</span>
+    </div>
+    <div id="counter-bar">
+      <div class="counter-item"><span id="cnt-high" class="high">0</span> HIGH</div>
+      <div class="counter-item"><span id="cnt-med" class="medium">0</span> MED</div>
+    </div>
+    <div class="filter-btns">
+      <button class="filter-btn active-all" data-filter="ALL" onclick="setFilter('ALL')">ALL</button>
+      <button class="filter-btn" data-filter="MEDIUM" onclick="setFilter('MEDIUM')">MED+</button>
+      <button class="filter-btn" data-filter="HIGH" onclick="setFilter('HIGH')">HIGH</button>
+    </div>
+    <button id="sound-toggle" class="on" onclick="toggleSound()">SND ON</button>
+    <button id="review-btn" onclick="openReview()">REVIEW</button>
+  </div>
+
+  <!-- ── MAIN LAYOUT ─────────────────────────────────── -->
+  <div id="main-layout">
+
+    <!-- ── LEFT: NEWS FEED ───────────────────────────── -->
+    <div id="feed-panel">
+      <div id="feed-header">LIVE MARKET NEWS</div>
+      <div id="news-feed">
+        <div id="feed-empty">
+          Waiting for news...<br>
+          <span style="font-size:11px;color:#333">Sources are connecting. First items appear in 15–30 seconds.</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── RIGHT: SIDEBAR ────────────────────────────── -->
+    <div id="sidebar">
+
+      <!-- Calendar -->
+      <div class="sidebar-section" style="flex-shrink:0">
+        <div class="sidebar-title">ECONOMIC CALENDAR</div>
+        <div id="calendar-list">
+          <div id="calendar-empty" style="padding:12px;font-size:11px;color:#555">Loading calendar...</div>
+        </div>
+      </div>
+
+      <!-- Source Status -->
+      <div class="sidebar-section" style="flex:1;overflow:hidden;display:flex;flex-direction:column">
+        <div class="sidebar-title">SOURCE STATUS</div>
+        <div id="source-status-list">
+          <div style="padding:12px;font-size:11px;color:#555">Connecting to sources...</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── MODAL: SESSION REVIEW ───────────────────────── -->
+  <div id="modal-overlay" onclick="closeReviewOnOverlay(event)">
+    <div id="modal-box">
+      <div id="modal-header">
+        <span id="modal-title">SESSION REVIEW</span>
+        <button id="modal-close" onclick="closeReview()">×</button>
+      </div>
+      <div id="modal-body">
+        <div id="review-content">Loading...</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
