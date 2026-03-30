@@ -14,6 +14,10 @@ let feedItems = [];     // [{id, impact, ...}]
 let counterHigh = 0;
 let counterMed  = 0;
 
+// Pinned HIGH alerts: Map of guid → {item, addedAt, el}
+const pinnedItems = new Map();
+const PINNED_TTL_MS = 5 * 60 * 1000;  // 5 minutes
+
 // AudioContext for browser-native sound generation (fallback to WAV)
 function ensureAudioCtx() {
   if (!audioCtx) {
@@ -98,6 +102,10 @@ function handleMessage(msg) {
       break;
     case 'source_status':
       updateSourceStatus(msg.data);
+      if (msg.sentiment) updateSentimentBar(msg.sentiment);
+      break;
+    case 'nq_price':
+      updateNQPrice(msg.data);
       break;
     case 'calendar':
       updateCalendar(msg.data, msg.stale);
@@ -154,6 +162,9 @@ function addNewsItem(item) {
   // Store for review
   feedItems.unshift(item);
   if (feedItems.length > MAX_FEED_ITEMS) feedItems.pop();
+
+  // Pin HIGH items
+  if (item.impact === 'HIGH') addPinnedItem(item);
 }
 
 function buildCard(item) {
@@ -407,12 +418,122 @@ function escHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+// ── NQ Price ────────────────────────────────────────────
+
+function updateNQPrice(data) {
+  const priceEl  = document.getElementById('nq-price');
+  const changeEl = document.getElementById('nq-change');
+  if (!priceEl) return;
+
+  priceEl.textContent = data.price.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+  const sign = data.change >= 0 ? '+' : '';
+  changeEl.textContent = `${sign}${data.change.toFixed(2)} (${sign}${data.change_pct.toFixed(2)}%)`;
+
+  changeEl.className = data.change > 0 ? 'up' : data.change < 0 ? 'down' : 'neutral';
+}
+
+// ── Pinned HIGH alerts ──────────────────────────────────
+
+function addPinnedItem(item) {
+  const guid = item.guid || item.id;
+  if (pinnedItems.has(guid)) return;
+
+  const el = document.createElement('div');
+  el.className = 'pinned-card';
+  el.dataset.guid = guid;
+
+  const dirTag = item.direction && item.direction !== 'NEUTRAL'
+    ? `<span class="pinned-direction ${item.direction}">${item.direction === 'BULLISH' ? '▲' : '▼'} ${item.direction}</span>`
+    : '';
+  const titleEl = item.url
+    ? `<a href="${escHtml(item.url)}" target="_blank">${escHtml(item.title)}</a>`
+    : escHtml(item.title);
+
+  el.innerHTML = `
+    <div class="pinned-body">
+      <div class="pinned-title">${titleEl}</div>
+      <div class="pinned-meta">
+        <span>${escHtml(item.source || '')}</span>
+        ${dirTag}
+      </div>
+    </div>
+    <span class="pinned-countdown" data-guid="${escHtml(guid)}">5:00</span>
+    <button class="pinned-dismiss" onclick="dismissPinned('${escHtml(guid)}')" title="Dismiss">×</button>
+  `;
+
+  const list = document.getElementById('pinned-list');
+  list.insertBefore(el, list.firstChild);
+
+  pinnedItems.set(guid, {item, addedAt: Date.now(), el});
+  document.getElementById('pinned-section').style.display = '';
+  refreshPinnedCount();
+}
+
+function dismissPinned(guid) {
+  const entry = pinnedItems.get(guid);
+  if (entry) {
+    entry.el.remove();
+    pinnedItems.delete(guid);
+  }
+  if (pinnedItems.size === 0) {
+    document.getElementById('pinned-section').style.display = 'none';
+  }
+  refreshPinnedCount();
+}
+
+function refreshPinnedCount() {
+  const el = document.getElementById('pinned-count');
+  if (el) el.textContent = pinnedItems.size > 1 ? `${pinnedItems.size} alerts` : '';
+}
+
+function tickPinnedCountdowns() {
+  const now = Date.now();
+  const expired = [];
+  pinnedItems.forEach((entry, guid) => {
+    const remaining = PINNED_TTL_MS - (now - entry.addedAt);
+    if (remaining <= 0) {
+      expired.push(guid);
+    } else {
+      const mins = Math.floor(remaining / 60000);
+      const secs = Math.floor((remaining % 60000) / 1000);
+      const cdEl = entry.el.querySelector('.pinned-countdown');
+      if (cdEl) {
+        cdEl.textContent = `${mins}:${String(secs).padStart(2, '0')}`;
+        cdEl.className = 'pinned-countdown' + (remaining < 60000 ? ' expiring' : '');
+      }
+    }
+  });
+  expired.forEach(guid => dismissPinned(guid));
+}
+
+// ── Sentiment bar ───────────────────────────────────────
+
+function updateSentimentBar(s) {
+  const total = s.total || 0;
+  const bearPct  = total ? Math.round((s.BEARISH  / total) * 100) : 33;
+  const neutPct  = total ? Math.round((s.NEUTRAL  / total) * 100) : 34;
+  const bullPct  = total ? 100 - bearPct - neutPct             : 33;
+
+  const bear = document.getElementById('sb-bear');
+  const neut = document.getElementById('sb-neutral');
+  const bull = document.getElementById('sb-bull');
+  if (bear) bear.style.width = bearPct + '%';
+  if (neut) neut.style.width = neutPct + '%';
+  if (bull) bull.style.width = bullPct + '%';
+
+  const slBear = document.getElementById('sl-bear');
+  const slNeut = document.getElementById('sl-neutral');
+  const slBull = document.getElementById('sl-bull');
+  if (slBear) slBear.textContent = `${s.BEARISH} BEAR`;
+  if (slNeut) slNeut.textContent = `${s.NEUTRAL} NEUT`;
+  if (slBull) slBull.textContent = `${s.BULLISH} BULL`;
+}
+
 // ── Init ─────────────────────────────────────────────────
 
-// Refresh calendar countdown every 60 seconds (server also sends updates)
-setInterval(() => {
-  // Calendar ticks are pushed from server; this is just a fallback visual refresh
-}, 60000);
+// Pinned HIGH countdown tick (every second)
+setInterval(tickPinnedCountdowns, 1000);
 
 // Keyboard shortcut: Escape closes modal
 document.addEventListener('keydown', e => {

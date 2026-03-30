@@ -272,7 +272,7 @@ async def _process_pending(broadcast_fn):
     auto_low = []
     needs_claude = []
 
-    for item in all_items.values():
+    for item in all_items:
         pre = _pre_filter(item["title"], item.get("source_name", ""))
         if pre == "LOW":
             auto_low.append(item)

@@ -11,6 +11,11 @@
   <!-- ── HEADER ──────────────────────────────────────── -->
   <div id="header">
     <h1>NQ NEWS FEED</h1>
+    <div id="nq-price-widget">
+      <span id="nq-ticker">NQ</span>
+      <span id="nq-price">---</span>
+      <span id="nq-change" class="neutral">--</span>
+    </div>
     <div id="connection-status">
       <div id="status-dot"></div>
       <span id="status-text">CONNECTING</span>
@@ -34,6 +39,16 @@
     <!-- ── LEFT: NEWS FEED ───────────────────────────── -->
     <div id="feed-panel">
       <div id="feed-header">LIVE MARKET NEWS</div>
+
+      <!-- Pinned HIGH alerts -->
+      <div id="pinned-section" style="display:none">
+        <div id="pinned-header">
+          <span>&#9650; PINNED HIGH ALERTS</span>
+          <span id="pinned-count"></span>
+        </div>
+        <div id="pinned-list"></div>
+      </div>
+
       <div id="news-feed">
         <div id="feed-empty">
           Waiting for news...<br>
@@ -44,6 +59,23 @@
 
     <!-- ── RIGHT: SIDEBAR ────────────────────────────── -->
     <div id="sidebar">
+
+      <!-- Sentiment bar -->
+      <div class="sidebar-section" id="sentiment-section" style="flex-shrink:0">
+        <div class="sidebar-title">SENTIMENT (1H HIGH)</div>
+        <div id="sentiment-bar-wrap">
+          <div id="sentiment-bar">
+            <div id="sb-bear"></div>
+            <div id="sb-neutral"></div>
+            <div id="sb-bull"></div>
+          </div>
+          <div id="sentiment-labels">
+            <span id="sl-bear" class="sl-bear">0 BEAR</span>
+            <span id="sl-neutral" class="sl-neutral">0 NEUT</span>
+            <span id="sl-bull" class="sl-bull">0 BULL</span>
+          </div>
+        </div>
+      </div>
 
       <!-- Calendar -->
       <div class="sidebar-section" style="flex-shrink:0">

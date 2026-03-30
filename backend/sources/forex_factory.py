@@ -1,182 +1,153 @@
-"""Forex Factory economic calendar scraper."""
+"""
+Economic calendar via TradingView's public API.
+Replaces Forex Factory scraping which is blocked by Cloudflare.
+"""
 import asyncio
 import logging
-import re
 from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 
 import aiohttp
-from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
 
-# Calendar is stored in memory; broadcast to frontend on change
 _calendar_cache: list[dict] = []
 _last_successful_fetch: datetime | None = None
 
-# High-impact USD events we care about for NQ
-_TRACKED_CURRENCIES = {"USD"}
-_TRACKED_IMPACTS = {"High", "Medium"}  # Forex Factory impact ratings
+_EASTERN = ZoneInfo("America/New_York")
+
+# TradingView public economic calendar API (used by their free embedded widgets)
+_TV_URL = "https://economic-calendar.tradingview.com/events"
+
+_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/122.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Origin": "https://www.tradingview.com",
+    "Referer": "https://www.tradingview.com/",
+}
+
+# TradingView importance: 1=high, 0=medium, -1=low
+_IMPORTANCE_MAP = {1: "High", 0: "Medium", -1: "Low"}
 
 
 async def fetch_calendar() -> list[dict]:
     """
-    Scrape Forex Factory calendar for upcoming USD economic events.
+    Fetch upcoming USD economic events from TradingView public calendar API.
     Returns list of events sorted by time, with minutes_until field.
     """
     global _calendar_cache, _last_successful_fetch
 
-    url = "https://www.forexfactory.com/calendar"
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        "Accept": "text/html,application/xhtml+xml",
-        "Accept-Language": "en-US,en;q=0.9",
+    now = datetime.now(timezone.utc)
+    from_dt = now.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    to_dt   = (now + timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+    params = {
+        "from":       from_dt,
+        "to":         to_dt,
+        "countries":  "US",
+        "importance": "1",     # high only
     }
 
     try:
-        async with aiohttp.ClientSession(headers=headers) as session:
-            async with session.get(url, timeout=aiohttp.ClientTimeout(total=15)) as resp:
+        timeout = aiohttp.ClientTimeout(total=15)
+        async with aiohttp.ClientSession(headers=_HEADERS, timeout=timeout) as session:
+            async with session.get(_TV_URL, params=params) as resp:
+                logger.info(
+                    "TradingView calendar HTTP %d (content-type: %s)",
+                    resp.status, resp.content_type,
+                )
                 if resp.status != 200:
-                    logger.warning("Forex Factory HTTP %d", resp.status)
+                    logger.warning("TradingView calendar HTTP %d — using cache", resp.status)
                     return _refresh_minutes(_calendar_cache)
-                html = await resp.text()
+                data = await resp.json(content_type=None)
+    except asyncio.TimeoutError:
+        logger.warning("TradingView calendar timeout — using cache")
+        return _refresh_minutes(_calendar_cache)
     except Exception as e:
-        logger.warning("Forex Factory fetch failed: %s", e)
+        logger.warning("TradingView calendar fetch failed: %s — using cache", e)
         return _refresh_minutes(_calendar_cache)
 
     try:
-        events = _parse_calendar(html)
+        events = _parse_response(data, now)
+        if not events and _calendar_cache:
+            logger.info("TradingView calendar: 0 events returned — keeping cache")
+            return _refresh_minutes(_calendar_cache)
         _calendar_cache = events
-        _last_successful_fetch = datetime.now(timezone.utc)
-        logger.info("Forex Factory: %d upcoming events", len(events))
+        _last_successful_fetch = now
+        logger.info("TradingView calendar: %d upcoming USD events", len(events))
         return events
     except Exception as e:
-        logger.warning("Forex Factory parse failed: %s — using cache", e)
+        logger.warning("TradingView calendar parse error: %s — using cache", e)
         return _refresh_minutes(_calendar_cache)
 
 
-def _parse_calendar(html: str) -> list[dict]:
-    soup = BeautifulSoup(html, "html.parser")
-    table = soup.find("table", class_=re.compile("calendar"))
-    if not table:
-        # Try to find any table with calendar-like structure
-        table = soup.find("table")
-        if not table:
-            raise ValueError("No calendar table found")
+def _parse_response(data: dict | list, now: datetime) -> list[dict]:
+    # Response is either {"result": [...]} or a bare list
+    if isinstance(data, dict):
+        raw = data.get("result") or data.get("events") or []
+    else:
+        raw = data
 
     events = []
-    current_date = datetime.now(timezone.utc).date()
-    current_date_str = ""
+    for item in raw:
+        try:
+            # Date field is ISO string like "2024-01-11T13:30:00.000Z"
+            date_str = item.get("date") or item.get("time") or ""
+            if not date_str:
+                continue
 
-    for row in table.find_all("tr"):
-        # Check if this row has a date
-        date_cell = row.find("td", class_=re.compile("date"))
-        if date_cell and date_cell.get_text(strip=True):
-            current_date_str = date_cell.get_text(strip=True)
+            # Parse to UTC
+            date_str = date_str.replace("Z", "+00:00")
+            event_dt = datetime.fromisoformat(date_str).astimezone(timezone.utc)
 
-        # Get event details
-        time_cell = row.find("td", class_=re.compile("time"))
-        currency_cell = row.find("td", class_=re.compile("currency"))
-        impact_cell = row.find("td", class_=re.compile("impact"))
-        event_cell = row.find("td", class_=re.compile("event"))
-        forecast_cell = row.find("td", class_=re.compile("forecast"))
-        previous_cell = row.find("td", class_=re.compile("previous"))
+            # Skip events more than 5 min in the past
+            if event_dt < now - timedelta(minutes=5):
+                continue
 
-        if not (time_cell and currency_cell and event_cell):
+            importance_raw = item.get("importance", item.get("impact", 0))
+            try:
+                importance_int = int(importance_raw)
+            except (TypeError, ValueError):
+                importance_int = 0
+
+            impact = _IMPORTANCE_MAP.get(importance_int, "Medium")
+            if impact != "High":
+                continue  # High only (red events)
+
+            title = (
+                item.get("title")
+                or item.get("name")
+                or item.get("event")
+                or ""
+            ).strip()
+            if not title:
+                continue
+
+            minutes_until = int((event_dt - now).total_seconds() / 60)
+
+            # Format time as Eastern for display
+            time_et = event_dt.astimezone(_EASTERN).strftime("%I:%M%p ET").lstrip("0")
+
+            events.append({
+                "event":        title,
+                "currency":     item.get("country", "US"),
+                "impact":       impact,
+                "time_str":     time_et,
+                "time_iso":     event_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "minutes_until": minutes_until,
+                "forecast":     str(item.get("forecast") or item.get("estimate") or ""),
+                "previous":     str(item.get("previous") or ""),
+            })
+        except Exception:
             continue
 
-        currency = currency_cell.get_text(strip=True)
-        if currency not in _TRACKED_CURRENCIES:
-            continue
-
-        # Parse impact
-        impact_level = "Low"
-        if impact_cell:
-            impact_span = impact_cell.find("span")
-            if impact_span:
-                class_str = " ".join(impact_span.get("class", []))
-                if "high" in class_str.lower():
-                    impact_level = "High"
-                elif "medium" in class_str.lower():
-                    impact_level = "Medium"
-                elif "low" in class_str.lower():
-                    impact_level = "Low"
-
-        if impact_level not in _TRACKED_IMPACTS:
-            continue
-
-        event_name = event_cell.get_text(strip=True)
-        time_str = time_cell.get_text(strip=True)
-        forecast = forecast_cell.get_text(strip=True) if forecast_cell else ""
-        previous = previous_cell.get_text(strip=True) if previous_cell else ""
-
-        # Parse event time
-        event_dt = _parse_event_time(time_str, current_date_str)
-        if event_dt is None:
-            continue
-
-        now = datetime.now(timezone.utc)
-        # Only include future events (within next 7 days)
-        if event_dt < now - timedelta(minutes=5):
-            continue
-        if event_dt > now + timedelta(days=7):
-            continue
-
-        minutes_until = int((event_dt - now).total_seconds() / 60)
-
-        events.append({
-            "event": event_name,
-            "currency": currency,
-            "impact": impact_level,
-            "time_str": event_dt.strftime("%H:%M UTC"),
-            "time_iso": event_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "minutes_until": minutes_until,
-            "forecast": forecast,
-            "previous": previous,
-        })
-
-    # Sort by time
     events.sort(key=lambda x: x["minutes_until"])
-    return events[:20]  # Return next 20 events
-
-
-def _parse_event_time(time_str: str, date_str: str) -> datetime | None:
-    """Parse Forex Factory time strings like '8:30am' into UTC datetime."""
-    try:
-        time_str = time_str.strip().lower()
-        if not time_str or time_str in ("all day", "tentative", ""):
-            return None
-
-        # Parse AM/PM time
-        match = re.match(r"(\d{1,2}):(\d{2})(am|pm)", time_str)
-        if not match:
-            return None
-
-        hour = int(match.group(1))
-        minute = int(match.group(2))
-        ampm = match.group(3)
-
-        if ampm == "pm" and hour != 12:
-            hour += 12
-        elif ampm == "am" and hour == 12:
-            hour = 0
-
-        # Forex Factory shows times in US Eastern Time
-        # EST = UTC-5, EDT = UTC-4
-        # We'll use UTC-5 as approximation (most US economic releases are in EST)
-        now = datetime.now(timezone.utc)
-        est_offset = -5  # Simplified: use EST
-
-        # Try today first, then tomorrow
-        for day_offset in range(0, 8):
-            candidate_date = (now + timedelta(days=day_offset)).date()
-            dt_est = datetime(candidate_date.year, candidate_date.month, candidate_date.day,
-                              hour, minute, 0)
-            dt_utc = dt_est.replace(tzinfo=timezone.utc) - timedelta(hours=est_offset)
-            if dt_utc >= now - timedelta(minutes=10):
-                return dt_utc
-        return None
-    except Exception:
-        return None
+    return events[:20]
 
 
 def _refresh_minutes(events: list[dict]) -> list[dict]:
@@ -189,7 +160,7 @@ def _refresh_minutes(events: list[dict]) -> list[dict]:
         try:
             event_dt = datetime.strptime(e["time_iso"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
             minutes_until = int((event_dt - now).total_seconds() / 60)
-            if minutes_until > -60:  # Include events up to 1 hour past
+            if minutes_until > -60:
                 updated = dict(e)
                 updated["minutes_until"] = minutes_until
                 result.append(updated)
@@ -199,12 +170,10 @@ def _refresh_minutes(events: list[dict]) -> list[dict]:
 
 
 def get_cached_calendar() -> list[dict]:
-    """Return cached calendar with refreshed countdown."""
     return _refresh_minutes(_calendar_cache)
 
 
 def is_stale() -> bool:
-    """Return True if the calendar hasn't been successfully fetched in >30 min."""
     if _last_successful_fetch is None:
         return True
     return (datetime.now(timezone.utc) - _last_successful_fetch).total_seconds() > 1800

@@ -1,10 +1,10 @@
 {
   "rss": [
-    {"name": "CNBC", "url": "https://www.cnbc.com/id/100003114/device/rss/rss.html", "tier": "fast"},
-    {"name": "Reuters", "url": "https://feeds.reuters.com/reuters/topNews", "homepage": "https://www.reuters.com", "tier": "fast"},
+    {"name": "CNBC", "url": "https://www.cnbc.com/id/100003114/device/rss/rss.html", "homepage": "https://www.cnbc.com", "tier": "fast"},
     {"name": "MarketWatch", "url": "https://feeds.marketwatch.com/marketwatch/topstories/", "homepage": "https://www.marketwatch.com", "tier": "fast"},
-    {"name": "AP News", "url": "https://apnews.com/apf-business", "homepage": "https://apnews.com/hub/business", "tier": "fast"},
+    {"name": "NYT Business", "url": "https://rss.nytimes.com/services/xml/rss/nyt/Business.xml", "homepage": "https://www.nytimes.com/section/business", "tier": "fast"},
     {"name": "Investing.com", "url": "https://www.investing.com/rss/news_25.rss", "homepage": "https://www.investing.com/news/latest-news", "tier": "fast"},
+    {"name": "Nasdaq News", "url": "https://www.nasdaq.com/feed/rssoutbound?category=Markets", "homepage": "https://www.nasdaq.com/news-and-insights/topic/markets", "tier": "fast"},
     {"name": "Fed Reserve", "url": "https://www.federalreserve.gov/feeds/press_all.xml", "homepage": "https://www.federalreserve.gov/newsevents/pressreleases.htm", "tier": "slow"},
     {"name": "SeekingAlpha", "url": "https://seekingalpha.com/market_currents.xml", "homepage": "https://seekingalpha.com/market-news", "tier": "slow"},
     {"name": "Yahoo Finance", "url": "https://finance.yahoo.com/news/rssindex", "homepage": "https://finance.yahoo.com/topic/latest-news/", "tier": "slow"}
@@ -17,10 +17,11 @@
     "WatcherGuru"
   ],
   "nitter_instances": [
-    "https://nitter.net",
-    "https://lightbrd.com",
     "https://nitter.poast.org",
-    "https://nitter.1d4.us"
+    "https://nitter.woodland.cafe",
+    "https://nitter.mint.lgbt",
+    "https://nitter.cz",
+    "https://nitter.net"
   ],
   "truth_social_accounts": [
     "realDonaldTrump",

@@ -29,6 +29,7 @@ from sources.reddit_source import RedditSource
 from sources.finnhub_source import FinnhubSource
 from sources.nitter_source import NitterSource
 from sources.truth_social_source import TruthSocialSource
+from sources.nq_price import nq_price_loop, nq_status
 from sources import forex_factory
 
 logging.basicConfig(
@@ -127,13 +128,15 @@ async def poll_loop(source, interval: int):
 
 async def source_status_loop(sources: list):
     """Broadcast source status to WebSocket clients every 10 seconds."""
+    loop = asyncio.get_event_loop()
     while True:
         await asyncio.sleep(10)
         try:
             status_data = {s.name: s.to_status_dict() for s in sources}
-            # Add Claude API status at the top
             status_data["Claude API (Haiku)"] = anthropic_status
-            broadcast({"type": "source_status", "data": status_data})
+            status_data["NQ Price"] = nq_status
+            sentiment = await loop.run_in_executor(None, db.get_sentiment_last_hour)
+            broadcast({"type": "source_status", "data": status_data, "sentiment": sentiment})
         except Exception as e:
             logger.error("Source status loop error: %s", e)
 
@@ -232,6 +235,9 @@ async def main():
 
     # Source status
     tasks.append(asyncio.create_task(source_status_loop(sources)))
+
+    # NQ Price
+    tasks.append(asyncio.create_task(nq_price_loop(_broadcast_with_alerts)))
 
     # Calendar
     tasks.append(asyncio.create_task(calendar_loop()))

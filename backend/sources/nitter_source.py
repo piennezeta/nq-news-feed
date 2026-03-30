@@ -88,7 +88,17 @@ class NitterSource(BaseSource):
         try:
             d = await loop.run_in_executor(
                 _executor,
-                lambda: feedparser.parse(url, agent="NQ-News-Feed/1.0"),
+                lambda: feedparser.parse(
+                    url,
+                    request_headers={
+                        "User-Agent": (
+                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                            "AppleWebKit/537.36 (KHTML, like Gecko) "
+                            "Chrome/122.0.0.0 Safari/537.36"
+                        ),
+                        "Accept": "application/rss+xml, application/xml, text/xml, */*",
+                    },
+                ),
             )
         except Exception as e:
             self._mark_instance_fail(instance)

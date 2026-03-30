@@ -74,12 +74,17 @@ def purge_old_items():
 def insert_item(item: dict) -> bool:
     """
     Insert a news item. Returns True if it was new, False if duplicate.
+    Performs GUID-based exact dedup and fuzzy title dedup (last 3 min).
     item must have: guid, source_name, title, published_at
     optional: url, raw_content
     """
     try:
+        # Fuzzy dedup: skip if a very similar title was seen in the last 3 minutes
+        if find_similar_recent(item["title"], minutes=3):
+            logger.debug("Fuzzy dedup: '%s...'", item["title"][:50])
+            return False
         with _get_conn() as conn:
-            conn.execute(
+            cur = conn.execute(
                 """
                 INSERT OR IGNORE INTO news_items
                     (guid, source_name, title, url, published_at, raw_content, impact)
@@ -94,12 +99,7 @@ def insert_item(item: dict) -> bool:
                     item.get("raw_content"),
                 ),
             )
-            # Check if it was actually inserted
-            with _get_conn() as conn2:
-                row = conn2.execute(
-                    "SELECT id FROM news_items WHERE guid=? AND impact='PENDING'", (item["guid"],)
-                ).fetchone()
-                return row is not None
+            return cur.rowcount > 0
     except Exception as e:
         logger.error("DB insert_item error: %s", e)
         return False
@@ -235,3 +235,52 @@ def get_item_by_guid(guid: str) -> Optional[dict]:
             "SELECT * FROM news_items WHERE guid=?", (guid,)
         ).fetchone()
     return dict(row) if row else None
+
+
+def find_similar_recent(title: str, minutes: int = 3, threshold: float = 0.82) -> bool:
+    """
+    Return True if a very similar title already exists in the last `minutes` minutes.
+    Uses difflib SequenceMatcher — filters with quick_ratio first for performance.
+    """
+    from difflib import SequenceMatcher
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=minutes)).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+    with _get_conn() as conn:
+        rows = conn.execute(
+            "SELECT title FROM news_items WHERE fetched_at >= ? AND impact != 'SKIP'",
+            (cutoff,),
+        ).fetchall()
+    t_lower = title.lower()
+    for row in rows:
+        existing = row["title"].lower()
+        # quick_ratio is an upper bound — skip if it can't possibly reach threshold
+        if SequenceMatcher(None, t_lower, existing).quick_ratio() < threshold * 0.8:
+            continue
+        if SequenceMatcher(None, t_lower, existing).ratio() >= threshold:
+            return True
+    return False
+
+
+def get_sentiment_last_hour() -> dict:
+    """Return BULLISH/BEARISH/NEUTRAL counts from HIGH items in the last 60 minutes."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=1)).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+    with _get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT direction, COUNT(*) as cnt
+            FROM news_items
+            WHERE impact = 'HIGH' AND published_at >= ?
+            GROUP BY direction
+            """,
+            (cutoff,),
+        ).fetchall()
+    counts = {"BULLISH": 0, "BEARISH": 0, "NEUTRAL": 0}
+    for row in rows:
+        d = row["direction"]
+        if d in counts:
+            counts[d] = row["cnt"]
+    counts["total"] = sum(counts.values())
+    return counts
